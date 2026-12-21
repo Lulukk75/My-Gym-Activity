@@ -13,12 +13,16 @@ android {
         applicationId = "com.example.mygymactivity"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // Single source of truth for the app version. To release an update, raise
+        // versionCode (must strictly increase or Android refuses the in-place update)
+        // and versionName (shown on the Profile screen).
+        versionCode = 2
+        versionName = "1.1"
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

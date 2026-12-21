@@ -192,6 +192,13 @@ fun ProfileScreen(
                         Switch(checked = animationEnabled, onCheckedChange = onAnimationEnabledChange)
                     }
                 }
+                item {
+                    Text(
+                        "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                    )
+                }
             }
         }
     }

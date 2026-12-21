@@ -24,7 +24,8 @@ Native Android app (Kotlin, Jetpack Compose, Material 3). It is not Flutter. It 
   - SharedPreferences file `profile`: height (`height_cm`) and the `hologram_animated` switch. `ProfileViewModel` stores height as a Float and round-trips it through a string to a Double so the displayed value has no float noise.
 - **Hologram background.** `HologramBackground.kt` is a Compose `Canvas` animation drawn behind both screens. `AppRoot` passes `animated = animationEnabled && lifecycle is RESUMED`, so it pauses in the background. Turning the switch off shows a still frame.
 - **Shared helper.** `formatWeight()` is defined in `GymLogScreen.kt` and reused by `ProfileScreen.kt`.
-- **Exercises.** `Exercises.kt` lists exercises by muscle group. The tutorial links are YouTube search URLs, not verified direct-video links.
+- **Exercises.** `Exercises.kt` lists exercises by muscle group (`EXERCISES_BY_MUSCLE`). The tutorial links are YouTube search URLs, not verified direct-video links.
+- **Exercise icons.** `ExerciseIcon.kt` draws a stick figure per exercise on a 100x100 `Canvas` grid, with no image assets. Its private `POSES` map is keyed by the exact exercise name strings in `Exercises.kt`. When you add or rename an exercise there, update `POSES` too, or it silently falls back to the generic dumbbell. Custom typed exercises also get the generic icon.
 
 ## Persistence rules
 
@@ -36,3 +37,11 @@ Native Android app (Kotlin, Jetpack Compose, Material 3). It is not Flutter. It 
 ## Compose gotcha
 
 Material3 1.3.0 `ExposedDropdownMenu` is a `BoxScope` extension. Call it inside `ExposedDropdownMenuBox` and do not import it.
+
+## Versioning and updates
+
+- `versionCode`/`versionName` live only in `app/build.gradle.kts` (`defaultConfig`) and are shown at the bottom of `ProfileScreen` via `BuildConfig`.
+- Every release must raise `versionCode`, or Android rejects the in-place update (`INSTALL_FAILED_VERSION_DOWNGRADE`). Keep `applicationId` and the signing key unchanged, or the new APK cannot install over the old one and the user must uninstall, which deletes their data.
+- Upgrade in place with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Data survives as long as any schema change has a Room migration (see Persistence rules).
+- `buildFeatures.buildConfig = true` must stay enabled in `app/build.gradle.kts`, because `ProfileScreen` reads `BuildConfig.VERSION_NAME` and `VERSION_CODE`.
+- The package and `applicationId` `com.example.mygymactivity` is a placeholder. Changing it makes Android treat the app as a new one, so it can't update the old install and the user's data stays behind.

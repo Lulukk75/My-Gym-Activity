@@ -17,3 +17,8 @@
 - Schema changes require incrementing the Room version and adding a migration. Existing migrations are `MIGRATION_1_2` (body-weight table) and `MIGRATION_2_3` (`setCount`, default 1 for existing workout rows).
 - Material3 1.3.0 `ExposedDropdownMenu` is a BoxScope extension: call it inside `ExposedDropdownMenuBox`; do not import it.
 - Exercise tutorial links are YouTube search URLs, not verified direct-video links.
+
+## Versioning and updates
+- `versionCode`/`versionName` live only in `app/build.gradle.kts` (`defaultConfig`) and are shown at the bottom of `ProfileScreen` via `BuildConfig`.
+- Every release must raise `versionCode`, or Android rejects the in-place update (`INSTALL_FAILED_VERSION_DOWNGRADE`). Keep `applicationId` and the signing key unchanged, or the new APK cannot install over the old one and the user must uninstall, which deletes their data.
+- Upgrade in place with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Data survives as long as any schema change has a Room migration (see Persistence rules).
