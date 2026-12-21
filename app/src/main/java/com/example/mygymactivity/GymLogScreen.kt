@@ -1,5 +1,6 @@
 package com.example.mygymactivity
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -42,6 +44,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,11 +69,18 @@ fun GymLogScreen(
     viewModel: WorkoutViewModel = viewModel()
 ) {
     val sets by viewModel.sets.collectAsState()
+    val restSeconds by viewModel.restSeconds.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingSet by remember { mutableStateOf<WorkoutSet?>(null) }
+    // Wall-clock end of the running rest countdown; saved so rotation does not reset it.
+    var restEndsAt by rememberSaveable { mutableStateOf<Long?>(null) }
 
     val groupedByDay = sets.groupBy {
         Instant.ofEpochMilli(it.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
     }
+    val prLabels = remember(sets) { personalRecordLabels(sets) }
+    val trainedDays = remember(sets) { trainingDays(sets) }
+    val today = LocalDate.now()
 
     Box(modifier = Modifier.fillMaxSize()) {
         HologramBackground(animated = hologramAnimated, modifier = Modifier.fillMaxSize())
@@ -96,11 +106,25 @@ fun GymLogScreen(
                 }
             }
         ) { padding ->
+            Column(modifier = Modifier.padding(padding)) {
+            RestTimerCard(
+                durationSec = restSeconds,
+                onDurationChange = viewModel::setRestSeconds,
+                endsAt = restEndsAt,
+                onStart = { restEndsAt = System.currentTimeMillis() + restSeconds * 1000L },
+                onStop = { restEndsAt = null },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+            )
             LazyColumn(
-                modifier = Modifier.padding(padding),
+                modifier = Modifier.weight(1f),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (sets.isNotEmpty()) {
+                    item(key = "streaks") {
+                        StreakCalendarCard(trainedDays = trainedDays, today = today)
+                    }
+                }
                 if (sets.isEmpty()) {
                     item {
                         Text(
@@ -112,39 +136,70 @@ fun GymLogScreen(
 
                 groupedByDay.forEach { (day, daySets) ->
                     item(key = "header-$day") {
-                        DayHeader(day)
+                        DayHeader(day, totalVolumeKg(daySets))
                     }
                     daySets.groupBy { it.exercise }.forEach { (exercise, exerciseSets) ->
                         item(key = "exercise-$day-$exercise") {
                             ExerciseHeader(exercise, exerciseSets.sumOf { it.setCount })
                         }
                         items(exerciseSets, key = { it.id }) { set ->
-                            SetCard(set = set, onDelete = { viewModel.deleteSet(set) })
+                            SetCard(
+                                set = set,
+                                prLabel = prLabels[set.id],
+                                onEdit = { editingSet = set },
+                                onDelete = { viewModel.deleteSet(set) }
+                            )
                         }
                     }
                 }
             }
+            }
         }
+    }
+
+    // Newest set first, because the list is sorted by timestamp descending.
+    val lastSetFor: (String) -> WorkoutSet? = { name ->
+        sets.firstOrNull { it.exercise.trim().equals(name.trim(), ignoreCase = true) }
     }
 
     if (showAddDialog) {
         AddSetDialog(
+            editing = null,
+            lastSetFor = lastSetFor,
             onDismiss = { showAddDialog = false },
             onConfirm = { exercise, weight, setCount, reps ->
                 viewModel.addSet(exercise, weight, setCount, reps)
                 showAddDialog = false
+                if (restSeconds > 0) restEndsAt = System.currentTimeMillis() + restSeconds * 1000L
+            }
+        )
+    }
+
+    editingSet?.let { original ->
+        AddSetDialog(
+            editing = original,
+            lastSetFor = lastSetFor,
+            onDismiss = { editingSet = null },
+            onConfirm = { exercise, weight, setCount, reps ->
+                viewModel.updateSet(original, exercise, weight, setCount, reps)
+                editingSet = null
             }
         )
     }
 }
 
 @Composable
-private fun DayHeader(day: LocalDate) {
-    Text(
-        text = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
-    )
+private fun DayHeader(day: LocalDate, volumeKg: Double) {
+    Column(modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) {
+        Text(
+            text = day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL)),
+            style = MaterialTheme.typography.titleMedium
+        )
+        Text(
+            text = "Volume: ${"%,.0f".format(volumeKg)} kg",
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
 }
 
 @Composable
@@ -164,9 +219,9 @@ private fun ExerciseHeader(exercise: String, totalSets: Int) {
 }
 
 @Composable
-private fun SetCard(set: WorkoutSet, onDelete: () -> Unit) {
+private fun SetCard(set: WorkoutSet, prLabel: String?, onEdit: () -> Unit, onDelete: () -> Unit) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit),
         colors = hologramCardColors(),
         border = HologramCardBorder
     ) {
@@ -179,12 +234,22 @@ private fun SetCard(set: WorkoutSet, onDelete: () -> Unit) {
                     "${formatWeight(set.weightKg)} kg · ${set.setCount} × ${set.reps}",
                     style = MaterialTheme.typography.titleSmall
                 )
+                if (prLabel != null) {
+                    Text(
+                        "🏆 $prLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = HologramCyan
+                    )
+                }
                 Text(
                     Instant.ofEpochMilli(set.timestamp)
                         .atZone(ZoneId.systemDefault())
                         .format(DateTimeFormatter.ofPattern("HH:mm")),
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = "Edit set")
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.Delete, contentDescription = "Delete set")
@@ -196,13 +261,16 @@ private fun SetCard(set: WorkoutSet, onDelete: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddSetDialog(
+    editing: WorkoutSet?,
+    lastSetFor: (String) -> WorkoutSet?,
     onDismiss: () -> Unit,
     onConfirm: (exercise: String, weightKg: Double, setCount: Int, reps: Int) -> Unit
 ) {
-    var exercise by rememberSaveable { mutableStateOf("") }
-    var weight by rememberSaveable { mutableStateOf("") }
-    var setCount by rememberSaveable { mutableStateOf("") }
-    var reps by rememberSaveable { mutableStateOf("") }
+    var exercise by rememberSaveable { mutableStateOf(editing?.exercise.orEmpty()) }
+    var weight by rememberSaveable { mutableStateOf(editing?.let { formatWeight(it.weightKg) }.orEmpty()) }
+    var setCount by rememberSaveable { mutableStateOf(editing?.setCount?.toString().orEmpty()) }
+    var reps by rememberSaveable { mutableStateOf(editing?.reps?.toString().orEmpty()) }
+    var prefilledFrom by remember { mutableStateOf<WorkoutSet?>(null) }
     var exerciseExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
@@ -226,7 +294,7 @@ private fun AddSetDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Log a set") },
+        title = { Text(if (editing != null) "Edit set" else "Log a set") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExposedDropdownMenuBox(
@@ -269,11 +337,27 @@ private fun AddSetDialog(
                                     onClick = {
                                         exercise = name
                                         exerciseExpanded = false
+                                        // Prefill from the last time, but never overwrite what the user typed.
+                                        if (editing == null && weight.isBlank() && setCount.isBlank() && reps.isBlank()) {
+                                            lastSetFor(name)?.let { last ->
+                                                weight = formatWeight(last.weightKg)
+                                                setCount = last.setCount.toString()
+                                                reps = last.reps.toString()
+                                                prefilledFrom = last
+                                            }
+                                        }
                                     }
                                 )
                             }
                         }
                     }
+                }
+                prefilledFrom?.let { last ->
+                    Text(
+                        "Filled in from your last ${last.exercise} set. Change anything you like.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = HologramCyan
+                    )
                 }
                 OutlinedTextField(
                     value = weight,

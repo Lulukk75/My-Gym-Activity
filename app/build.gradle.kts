@@ -16,8 +16,8 @@ android {
         // Single source of truth for the app version. To release an update, raise
         // versionCode (must strictly increase or Android refuses the in-place update)
         // and versionName (shown on the Profile screen).
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     buildFeatures {
@@ -47,4 +47,6 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
+
+    testImplementation("junit:junit:4.13.2")
 }

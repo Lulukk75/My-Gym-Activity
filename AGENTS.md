@@ -4,7 +4,7 @@
 - Windows build: `.\gradlew.bat :app:assembleDebug` (use `.\gradlew.bat :app:testDebugUnitTest` for JVM unit tests).
 - Use Gradle 8.13, AGP 8.13.2, Kotlin 2.0.21, and matching KSP 2.0.21-1.0.28. JDK 17 is required; machine-specific `org.gradle.java.home` belongs in the user's Gradle config, not this repository.
 - Do not add Gradle daemon JVM criteria or the Foojay toolchain plugin; this environment must use its locally installed JDK.
-- Compose/Room versions are pinned in `app/build.gradle.kts`. The project currently has no test sources, lint, formatter, or CI; use `assembleDebug` to verify code changes and a device/emulator run for UI changes.
+- Compose/Room versions are pinned in `app/build.gradle.kts`. JVM unit tests cover the pure logic in `WorkoutStats.kt`. There is no lint, formatter, or CI; use `assembleDebug` to verify code changes and a device/emulator run for UI changes.
 
 ## App structure
 - Native Android app, not Flutter. Single `:app` module; entry point is `MainActivity.kt`, which toggles `GymLogScreen` and `ProfileScreen` via `rememberSaveable` (no Navigation library).

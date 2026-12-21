@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Run from the repo root on Windows:
 
-- Build: `.\gradlew.bat :app:assembleDebug` — the only automated check. There is no lint, formatter, CI, or test source, so verify UI changes on a device or emulator.
-- JVM unit tests: `.\gradlew.bat :app:testDebugUnitTest`. It runs nothing today because no test sources exist. To run one test after adding some, append `--tests "com.example.mygymactivity.SomeTest"`.
+- Build: `.\gradlew.bat :app:assembleDebug`. There is no lint, formatter, or CI, and no UI tests, so verify UI changes on a device or emulator.
+- JVM unit tests: `.\gradlew.bat :app:testDebugUnitTest`. They cover the pure logic in `WorkoutStats.kt` (PRs, volume, streaks) in `app/src/test/`. To run one class, append `--tests "com.example.mygymactivity.WorkoutStatsTest"`.
 
 Toolchain: Gradle 8.13, AGP 8.13.2, Kotlin 2.0.21 with matching KSP 2.0.21-1.0.28, and JDK 17. Compose and Room versions are pinned in `app/build.gradle.kts` (Compose BOM 2024.09.00, Room 2.6.1). Keep these constraints:
 - Put machine-specific `org.gradle.java.home` in the user's Gradle config, not in this repo.
@@ -23,6 +23,8 @@ Native Android app (Kotlin, Jetpack Compose, Material 3). It is not Flutter. It 
   - Room (`data/`): workouts (`WorkoutSet`, table `workout_sets`) and body-weight history (`BodyWeightEntry`, table `body_weight`).
   - SharedPreferences file `profile`: height (`height_cm`) and the `hologram_animated` switch. `ProfileViewModel` stores height as a Float and round-trips it through a string to a Double so the displayed value has no float noise.
 - **Hologram background.** `HologramBackground.kt` is a Compose `Canvas` animation drawn behind both screens. `AppRoot` passes `animated = animationEnabled && lifecycle is RESUMED`, so it pauses in the background. Turning the switch off shows a still frame.
+- **Derived stats.** Personal records, daily volume, and streaks are computed on the fly from the `workout_sets` rows in `WorkoutStats.kt` and nothing is stored. PRs are matched per exercise name ignoring case and spaces. Keep this logic free of Android types so it stays unit-testable.
+- **Rest timer.** `RestTimer.kt` keeps its end time as a wall-clock timestamp that `GymLogScreen` saves with `rememberSaveable`. It runs only while the app is open and uses the `VIBRATE` permission. The chosen duration is the `rest_seconds` key in the `profile` SharedPreferences, read by `WorkoutViewModel`.
 - **Shared helper.** `formatWeight()` is defined in `GymLogScreen.kt` and reused by `ProfileScreen.kt`.
 - **Exercises.** `Exercises.kt` lists exercises by muscle group (`EXERCISES_BY_MUSCLE`). The tutorial links are YouTube search URLs, not verified direct-video links.
 - **Exercise icons.** `ExerciseIcon.kt` draws a stick figure per exercise on a 100x100 `Canvas` grid, with no image assets. Its private `POSES` map is keyed by the exact exercise name strings in `Exercises.kt`. When you add or rename an exercise there, update `POSES` too, or it silently falls back to the generic dumbbell. Custom typed exercises also get the generic icon.
