@@ -1,22 +1,19 @@
 # AGENTS.md
 
-Native Android app (Kotlin, Jetpack Compose, Room). Not Flutter. Package `com.example.mygymactivity` is a placeholder.
+## Build and run
+- Windows build: `.\gradlew.bat :app:assembleDebug` (use `.\gradlew.bat :app:testDebugUnitTest` for JVM unit tests).
+- Use Gradle 8.13, AGP 8.13.2, Kotlin 2.0.21, and matching KSP 2.0.21-1.0.28. JDK 17 is required; machine-specific `org.gradle.java.home` belongs in the user's Gradle config, not this repository.
+- Do not add Gradle daemon JVM criteria or the Foojay toolchain plugin; this environment must use its locally installed JDK.
+- Compose/Room versions are pinned in `app/build.gradle.kts`. The project currently has no test sources, lint, formatter, or CI; use `assembleDebug` to verify code changes and a device/emulator run for UI changes.
 
-## Status
-- Code has never been compiled or run. Expect possible build errors on first sync; verify before claiming it works.
-- No tests, lint, formatter, CI, or git repo exist yet.
+## App structure
+- Native Android app, not Flutter. Single `:app` module; entry point is `MainActivity.kt`, which toggles `GymLogScreen` and `ProfileScreen` via `rememberSaveable` (no Navigation library).
+- Screens and ViewModels are in `app/src/main/java/com/example/mygymactivity/`; Room entities, DAOs, and database are in `.../data/`.
+- Workouts and body-weight history are on-device Room data; height is in SharedPreferences (along with the `hologram_animated` background switch). Do not add network calls or accounts without asking.
+- `formatWeight()` is defined in `GymLogScreen.kt` and reused by `ProfileScreen.kt`.
 
-## Build
-- No Gradle wrapper is committed (`gradlew` is missing). Open the folder in Android Studio to sync, or run `gradle wrapper --gradle-version 8.7` with a local Gradle install first.
-- AGP is 8.5.2, which needs Gradle 8.7+.
-- Dependency versions are pinned in `app/build.gradle.kts` and root `build.gradle.kts`. KSP version must match the Kotlin version (`2.0.21-1.0.28`).
-
-## Layout
-- `app/src/main/java/com/example/mygymactivity/`: UI, ViewModels, `Exercises.kt` (exercise list used by the dropdown).
-- `.../data/`: Room entities, DAOs, `AppDatabase`.
-- `MainActivity.kt` switches between `GymLogScreen` and `ProfileScreen` with a `rememberSaveable` flag. There is no Navigation library.
-- Height is stored in SharedPreferences (`ProfileViewModel`). Workouts and body weight are in Room.
-
-## Database
-- `AppDatabase` is at version 2. Any schema change needs a new version and a `Migration`, or existing user data is lost. `MIGRATION_1_2` is the example to follow.
-- `formatWeight()` in `GymLogScreen.kt` is shared with `ProfileScreen.kt`.
+## Persistence and UI quirks
+- `AppDatabase` is version 3. Preserve the `gymlog.db` filename; renaming it hides existing user data unless data is explicitly migrated.
+- Schema changes require incrementing the Room version and adding a migration. Existing migrations are `MIGRATION_1_2` (body-weight table) and `MIGRATION_2_3` (`setCount`, default 1 for existing workout rows).
+- Material3 1.3.0 `ExposedDropdownMenu` is a BoxScope extension: call it inside `ExposedDropdownMenuBox`; do not import it.
+- Exercise tutorial links are YouTube search URLs, not verified direct-video links.

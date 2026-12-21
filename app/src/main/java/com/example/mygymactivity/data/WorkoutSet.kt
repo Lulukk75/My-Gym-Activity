@@ -8,6 +8,7 @@ data class WorkoutSet(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val exercise: String,
     val weightKg: Double,
+    val setCount: Int = 1,
     val reps: Int,
     val timestamp: Long = System.currentTimeMillis()
 )

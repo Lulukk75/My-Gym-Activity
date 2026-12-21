@@ -16,9 +16,16 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     val sets: StateFlow<List<WorkoutSet>> = dao.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun addSet(exercise: String, weightKg: Double, reps: Int) {
+    fun addSet(exercise: String, weightKg: Double, setCount: Int, reps: Int) {
         viewModelScope.launch {
-            dao.insert(WorkoutSet(exercise = exercise.trim(), weightKg = weightKg, reps = reps))
+            dao.insert(
+                WorkoutSet(
+                    exercise = exercise.trim(),
+                    weightKg = weightKg,
+                    setCount = setCount,
+                    reps = reps
+                )
+            )
         }
     }
 
