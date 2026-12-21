@@ -1,12 +1,15 @@
 package com.example.mygymactivity
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,13 +17,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.platform.LocalContext
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MenuAnchorType
@@ -56,7 +60,11 @@ import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun GymLogScreen(onOpenProfile: () -> Unit, viewModel: WorkoutViewModel = viewModel()) {
+fun GymLogScreen(
+    onOpenProfile: () -> Unit,
+    hologramAnimated: Boolean,
+    viewModel: WorkoutViewModel = viewModel()
+) {
     val sets by viewModel.sets.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
 
@@ -64,43 +72,56 @@ fun GymLogScreen(onOpenProfile: () -> Unit, viewModel: WorkoutViewModel = viewMo
         Instant.ofEpochMilli(it.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("My Gym Activity") },
-                actions = {
-                    IconButton(onClick = onOpenProfile) {
-                        Icon(Icons.Default.AccountCircle, contentDescription = "Profile")
+    Box(modifier = Modifier.fillMaxSize()) {
+        HologramBackground(animated = hologramAnimated, modifier = Modifier.fillMaxSize())
+        Scaffold(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            topBar = {
+                TopAppBar(
+                    title = { Text("My Gym Activity") },
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent
+                    ),
+                    actions = {
+                        IconButton(onClick = onOpenProfile) {
+                            Icon(Icons.Default.AccountCircle, contentDescription = "Profile")
+                        }
+                    }
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Log a set")
+                }
+            }
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.padding(padding),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (sets.isEmpty()) {
+                    item {
+                        Text(
+                            "No workouts logged yet. Tap + to record a set.",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
                     }
                 }
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, contentDescription = "Log a set")
-            }
-        }
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.padding(padding),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (sets.isEmpty()) {
-                item {
-                    Text(
-                        "No workouts logged yet. Tap + to record a set.",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
 
-            groupedByDay.forEach { (day, daySets) ->
-                item(key = "header-$day") {
-                    DayHeader(day)
-                }
-                items(daySets, key = { it.id }) { set ->
-                    SetCard(set = set, onDelete = { viewModel.deleteSet(set) })
+                groupedByDay.forEach { (day, daySets) ->
+                    item(key = "header-$day") {
+                        DayHeader(day)
+                    }
+                    daySets.groupBy { it.exercise }.forEach { (exercise, exerciseSets) ->
+                        item(key = "exercise-$day-$exercise") {
+                            ExerciseHeader(exercise, exerciseSets.sumOf { it.setCount })
+                        }
+                        items(exerciseSets, key = { it.id }) { set ->
+                            SetCard(set = set, onDelete = { viewModel.deleteSet(set) })
+                        }
+                    }
                 }
             }
         }
@@ -109,8 +130,8 @@ fun GymLogScreen(onOpenProfile: () -> Unit, viewModel: WorkoutViewModel = viewMo
     if (showAddDialog) {
         AddSetDialog(
             onDismiss = { showAddDialog = false },
-            onConfirm = { exercise, weight, reps ->
-                viewModel.addSet(exercise, weight, reps)
+            onConfirm = { exercise, weight, setCount, reps ->
+                viewModel.addSet(exercise, weight, setCount, reps)
                 showAddDialog = false
             }
         )
@@ -127,17 +148,36 @@ private fun DayHeader(day: LocalDate) {
 }
 
 @Composable
+private fun ExerciseHeader(exercise: String, totalSets: Int) {
+    Row(
+        modifier = Modifier.padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ExerciseIcon(exercise, iconSize = 32.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "$exercise · $totalSets ${if (totalSets == 1) "set" else "sets"} that day",
+            style = MaterialTheme.typography.titleSmall,
+            color = HologramCyan
+        )
+    }
+}
+
+@Composable
 private fun SetCard(set: WorkoutSet, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = hologramCardColors(),
+        border = HologramCardBorder
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(set.exercise, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "${formatWeight(set.weightKg)} kg × ${set.reps} reps",
-                    style = MaterialTheme.typography.bodyMedium
+                    "${formatWeight(set.weightKg)} kg · ${set.setCount} × ${set.reps}",
+                    style = MaterialTheme.typography.titleSmall
                 )
                 Text(
                     Instant.ofEpochMilli(set.timestamp)
@@ -157,23 +197,32 @@ private fun SetCard(set: WorkoutSet, onDelete: () -> Unit) {
 @Composable
 private fun AddSetDialog(
     onDismiss: () -> Unit,
-    onConfirm: (exercise: String, weightKg: Double, reps: Int) -> Unit
+    onConfirm: (exercise: String, weightKg: Double, setCount: Int, reps: Int) -> Unit
 ) {
     var exercise by rememberSaveable { mutableStateOf("") }
     var weight by rememberSaveable { mutableStateOf("") }
+    var setCount by rememberSaveable { mutableStateOf("") }
     var reps by rememberSaveable { mutableStateOf("") }
     var exerciseExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val openUrl: (String) -> Unit = { url ->
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(context, "No app available to open the tutorial link", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    val weightValue = weight.toDoubleOrNull()
+    val weightValue = parseDecimal(weight)
+    val setCountValue = setCount.toIntOrNull()
     val repsValue = reps.toIntOrNull()
-    val canSave = exercise.isNotBlank() && weightValue != null && repsValue != null && repsValue > 0
+    val canSave = exercise.isNotBlank() && weightValue != null && weightValue >= 0 &&
+        setCountValue != null && setCountValue > 0 && repsValue != null && repsValue > 0
 
-    val suggestions = ALL_EXERCISES.filter { it.contains(exercise, ignoreCase = true) }
-    val menuOpen = exerciseExpanded && suggestions.isNotEmpty()
+    val suggestionGroups = EXERCISES_BY_MUSCLE
+        .mapValues { (_, names) -> names.filter { it.contains(exercise, ignoreCase = true) } }
+        .filterValues { it.isNotEmpty() }
+    val menuOpen = exerciseExpanded && suggestionGroups.isNotEmpty()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -201,19 +250,28 @@ private fun AddSetDialog(
                         expanded = menuOpen,
                         onDismissRequest = { exerciseExpanded = false }
                     ) {
-                        suggestions.forEach { name ->
-                            DropdownMenuItem(
-                                text = { Text(name) },
-                                trailingIcon = {
-                                    IconButton(onClick = { openUrl(youtubeSearchUrl(name)) }) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = "Watch tutorial")
-                                    }
-                                },
-                                onClick = {
-                                    exercise = name
-                                    exerciseExpanded = false
-                                }
+                        suggestionGroups.forEach { (muscle, names) ->
+                            Text(
+                                muscle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = HologramCyan,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                             )
+                            names.forEach { name ->
+                                DropdownMenuItem(
+                                    text = { Text(name) },
+                                    leadingIcon = { ExerciseIcon(name, iconSize = 32.dp) },
+                                    trailingIcon = {
+                                        IconButton(onClick = { openUrl(youtubeSearchUrl(name)) }) {
+                                            Icon(Icons.Default.PlayArrow, contentDescription = "Watch tutorial")
+                                        }
+                                    },
+                                    onClick = {
+                                        exercise = name
+                                        exerciseExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -223,6 +281,14 @@ private fun AddSetDialog(
                     label = { Text("Weight (kg)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = setCount,
+                    onValueChange = { setCount = it },
+                    label = { Text("Sets") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -238,7 +304,7 @@ private fun AddSetDialog(
         confirmButton = {
             TextButton(
                 enabled = canSave,
-                onClick = { onConfirm(exercise, weightValue!!, repsValue!!) }
+                onClick = { onConfirm(exercise, weightValue!!, setCountValue!!, repsValue!!) }
             ) {
                 Text("Save")
             }
@@ -248,6 +314,9 @@ private fun AddSetDialog(
         }
     )
 }
+
+fun parseDecimal(text: String): Double? =
+    text.trim().replace(',', '.').toDoubleOrNull()
 
 fun formatWeight(kg: Double): String =
     if (kg % 1.0 == 0.0) kg.toLong().toString() else kg.toString()

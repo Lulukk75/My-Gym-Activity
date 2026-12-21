@@ -17,15 +17,24 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private val dao = AppDatabase.get(application).bodyWeightDao()
     private val prefs = application.getSharedPreferences("profile", Context.MODE_PRIVATE)
 
-    private val _heightCm = MutableStateFlow(prefs.getFloat(KEY_HEIGHT_CM, 0f).toDouble())
+    private val _heightCm = MutableStateFlow(prefs.getFloat(KEY_HEIGHT_CM, 0f).toString().toDouble())
     val heightCm: StateFlow<Double> = _heightCm.asStateFlow()
 
     val entries: StateFlow<List<BodyWeightEntry>> = dao.getAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val _hologramAnimated = MutableStateFlow(prefs.getBoolean(KEY_HOLOGRAM_ANIMATED, true))
+    val hologramAnimated: StateFlow<Boolean> = _hologramAnimated.asStateFlow()
+
+    fun setHologramAnimated(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HOLOGRAM_ANIMATED, enabled).apply()
+        _hologramAnimated.value = enabled
+    }
+
     fun setHeight(cm: Double) {
-        prefs.edit().putFloat(KEY_HEIGHT_CM, cm.toFloat()).apply()
-        _heightCm.value = cm
+        val stored = cm.toFloat()
+        prefs.edit().putFloat(KEY_HEIGHT_CM, stored).apply()
+        _heightCm.value = stored.toString().toDouble()
     }
 
     fun addBodyWeight(kg: Double) {
@@ -38,5 +47,6 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         const val KEY_HEIGHT_CM = "height_cm"
+        const val KEY_HOLOGRAM_ANIMATED = "hologram_animated"
     }
 }
